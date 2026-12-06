@@ -2,6 +2,20 @@
 
 Ứng dụng Next.js (App Router) để nghe tiếng Anh từ thư mục Google Drive.
 
+## Tính năng
+
+- Dán link thư mục Google Drive công khai, tự liệt kê file audio theo thứ tự tự nhiên (01, 02, ... 10).
+- Phát lần lượt, nghỉ giữa các bài (mặc định 10 giây, chỉnh 0–60 giây, có nút bỏ qua nghỉ), tải trước các bài kế tiếp.
+- Media Session: hiển thị tên bài và điều khiển phát/tạm dừng/trước/sau từ màn hình khoá hoặc tai nghe.
+- Phím tắt (không hoạt động khi đang gõ trong ô nhập): `Space` phát/tạm dừng, `←`/`→` tua 5 giây, `Shift+←`/`Shift+→` hoặc `P`/`N` bài trước/sau.
+- Lưu số giây nghỉ và bài đang nghe trong localStorage; tải lại cùng thư mục sẽ có nút "Nghe tiếp bài X".
+
+## Giới hạn
+
+- Thư mục phải công khai (Anyone with the link).
+- File được giữ trong RAM của trình duyệt nên mất khi tải lại trang (mỗi lần phải tải lại từ Drive).
+- File lớn hơn khoảng 100MB có thể bị Google chặn tải (cảnh báo quét virus).
+
 ## Tạo Google Drive API key
 
 1. Vào [Google Cloud Console](https://console.cloud.google.com/), tạo hoặc chọn một project.
