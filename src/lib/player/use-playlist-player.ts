@@ -260,8 +260,14 @@ export function usePlaylistPlayer(
     const cache = cacheRef.current;
     if (!cache) return;
     const i = state.currentIndex;
-    cache.evict(AudioCache.keepWindow(ids, i, prefetchAhead, 1));
-    cache.prefetch(ids.slice(i + 1, i + 1 + prefetchAhead));
+    // Danh sách phát lặp lại: gần cuối thì tải trước các bài đầu.
+    const ahead: string[] = [];
+    for (let k = 1; k <= Math.min(prefetchAhead, ids.length - 1); k++) {
+      ahead.push(ids[(i + k) % ids.length]);
+    }
+    const keep = AudioCache.keepWindow(ids, i, 0, 1);
+    cache.evict([...keep, ...ahead.filter((id) => !keep.includes(id))]);
+    cache.prefetch(ahead);
   }, [state.status, state.currentIndex, ids, prefetchAhead]);
 
   /** Gọi trong thao tác người dùng để trình duyệt cho phép phát các lần sau. */
