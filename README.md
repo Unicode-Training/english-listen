@@ -42,3 +42,17 @@ npm run dev
 ```
 
 Mở http://localhost:3000. Các lệnh khác: `npm run build`, `npm run lint`, `npm test`.
+
+## Deploy (systemd)
+
+Trên server (Linux có systemd, đã cài Node/npm), clone repo, tạo `.env` từ `.env.example` rồi chạy bằng user deploy thường (không dùng `sudo`):
+
+```bash
+./deploy.sh
+```
+
+Script sẽ `git pull --ff-only` → `npm install` → `npm run build`. Lần đầu nó tạo `/etc/systemd/system/english-listen.service` và `systemctl enable --now`; các lần sau chỉ `systemctl restart`. Cuối cùng kiểm tra service đang chạy và app phản hồi HTTP.
+
+- Tuỳ chọn: `--no-pull` (bỏ git pull), `--reinstall-service` (ghi lại file unit khi đổi cổng/user/node).
+- Biến môi trường: `SERVICE_NAME` (mặc định `english-listen`), `PORT` (`3000`), `HOST` (`0.0.0.0`), `RUN_USER`, `NODE_BIN`. Ví dụ: `PORT=4000 ./deploy.sh --reinstall-service`.
+- Xem log: `journalctl -u english-listen -f`.
