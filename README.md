@@ -53,6 +53,7 @@ Trên server (Linux có systemd, đã cài Node/npm), clone repo, tạo `.env` t
 
 Script sẽ `git pull --ff-only` → `npm install` → `npm run build`. Lần đầu nó tạo `/etc/systemd/system/english-listen.service` và `systemctl enable --now`; các lần sau chỉ `systemctl restart`. Cuối cùng kiểm tra service đang chạy và app phản hồi HTTP.
 
-- Tuỳ chọn: `--no-pull` (bỏ git pull), `--reinstall-service` (ghi lại file unit khi đổi cổng/user/node).
-- Biến môi trường: `SERVICE_NAME` (mặc định `english-listen`), `PORT` (`3000`), `HOST` (`0.0.0.0`), `RUN_USER`, `NODE_BIN`. Ví dụ: `PORT=4000 ./deploy.sh --reinstall-service`.
+- Đổi cổng: thêm `PORT=4000` (và tuỳ chọn `HOST=127.0.0.1`) vào `.env` rồi chạy lại `./deploy.sh`. Script đọc `PORT`/`HOST` từ `.env.production.local` > `.env.local` > `.env.production` > `.env`, thấy file unit khác cấu hình thì tự ghi lại và restart. (Chỉ để `PORT` trong `.env` mà không chạy lại script thì không có tác dụng: `next start` chọn cổng trước khi nạp `.env`.)
+- Tuỳ chọn: `--no-pull` (bỏ git pull), `--reinstall-service` (luôn ghi lại file unit).
+- Biến môi trường (ưu tiên hơn `.env`): `SERVICE_NAME` (mặc định `english-listen`), `PORT` (`3000`), `HOST` (`0.0.0.0`), `RUN_USER`, `NODE_BIN`.
 - Xem log: `journalctl -u english-listen -f`.
