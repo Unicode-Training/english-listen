@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { PlaylistPlayer } from "@/lib/player/use-playlist-player";
 
 function fmt(sec: number): string {
@@ -27,6 +28,50 @@ export default function PlayerControls({ player: p, trackCount }: Props) {
     else if (playing) p.pause();
     else if (p.state === "paused") p.resume();
   }
+
+  const ref = useRef({ p, toggle, trackCount });
+  useEffect(() => {
+    ref.current = { p, toggle, trackCount };
+  });
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))
+      ) {
+        return;
+      }
+      const { p, toggle, trackCount } = ref.current;
+      if (trackCount === 0) return;
+      const active = p.state !== "idle";
+      const key = e.key.toLowerCase();
+      if (e.key === " ") {
+        if (t?.tagName === "BUTTON") return; // để nút tự xử lý Space
+        e.preventDefault();
+        toggle();
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        if (!active) return;
+        if (e.shiftKey) {
+          if (e.key === "ArrowLeft") p.prev();
+          else p.next();
+        } else if (p.state === "playing" || (p.state === "paused" && p.duration > 0)) {
+          const d = e.key === "ArrowLeft" ? -5 : 5;
+          p.seek(Math.min(p.duration, Math.max(0, p.currentTime + d)));
+        }
+      } else if (!e.shiftKey && (key === "n" || key === "p")) {
+        if (!active) return;
+        if (key === "n") p.next();
+        else p.prev();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <div className="space-y-3 rounded-lg border border-zinc-200 bg-white p-3 sm:p-4">
@@ -117,6 +162,9 @@ export default function PlayerControls({ player: p, trackCount }: Props) {
         />
         giây
       </label>
+      <p className="text-center text-xs text-zinc-400">
+        Phím tắt: Space phát/dừng · ←/→ tua 5s · Shift+←/→ hoặc P/N bài trước/sau
+      </p>
     </div>
   );
 }

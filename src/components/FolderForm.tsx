@@ -6,7 +6,7 @@ import type { AudioTrack } from "@/lib/drive/types";
 const STORAGE_KEY = "english-listen:last-url";
 
 interface Props {
-  onLoaded: (tracks: AudioTrack[]) => void;
+  onLoaded: (tracks: AudioTrack[], folderId: string) => void;
 }
 
 export default function FolderForm({ onLoaded }: Props) {
@@ -47,7 +47,7 @@ export default function FolderForm({ onLoaded }: Props) {
       } catch {
         /* bỏ qua */
       }
-      onLoaded(tracks);
+      onLoaded(tracks, String(data.folderId ?? ""));
       setInfo(
         tracks.length
           ? `Đã tải ${tracks.length} bài.`
