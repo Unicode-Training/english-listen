@@ -22,7 +22,7 @@ export default function TrackList({
   const started = state !== "idle";
 
   return (
-    <ol className="divide-y divide-zinc-200 overflow-hidden rounded-lg border border-zinc-200 bg-white">
+    <ol className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
       {tracks.map((t, i) => {
         const active = started && i === currentIndex;
         let status = "";
@@ -38,8 +38,8 @@ export default function TrackList({
               type="button"
               onClick={() => onSelect(i)}
               aria-current={active ? "true" : undefined}
-              className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-zinc-50 ${
-                active ? "bg-blue-50 font-medium text-blue-900" : "text-zinc-800"
+              className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800 ${
+                active ? "bg-blue-50 font-medium text-blue-900 dark:bg-blue-500/15 dark:text-blue-200" : "text-zinc-800 dark:text-zinc-200"
               }`}
             >
               <span className="w-6 shrink-0 text-right tabular-nums text-zinc-400">
@@ -47,7 +47,7 @@ export default function TrackList({
               </span>
               <span className="min-w-0 flex-1 truncate">{t.name}</span>
               {status && (
-                <span className="shrink-0 text-xs text-zinc-500">{status}</span>
+                <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{status}</span>
               )}
             </button>
           </li>
