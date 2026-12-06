@@ -99,7 +99,8 @@ describe("playerReducer — chuyển trạng thái cơ bản", () => {
   it("NEXT / PREV", () => {
     let s = run(playing(1), { type: "NEXT" });
     expect(s).toMatchObject({ status: "loading", currentIndex: 2 });
-    expect(run(s, { type: "NEXT" })).toBe(s); // bài cuối
+    // Bài cuối → quay về bài đầu.
+    expect(run(s, { type: "NEXT" })).toMatchObject({ status: "loading", currentIndex: 0 });
     s = run(s, { type: "PREV" }, { type: "PREV" }, { type: "PREV" });
     expect(s.currentIndex).toBe(0);
   });
@@ -110,9 +111,28 @@ describe("playerReducer — chuyển trạng thái cơ bản", () => {
     expect(run(s, { type: "PREV" })).toBe(s);
   });
 
-  it("hết bài cuối → ended (không có gap)", () => {
-    const s = run(playing(2), { type: "TRACK_ENDED", now: 0 });
-    expect(s).toMatchObject({ status: "ended", gapEndsAt: null, countdown: 0 });
+  it("hết bài cuối → nghỉ như thường rồi phát lại từ bài đầu", () => {
+    let s = run(playing(2), { type: "TRACK_ENDED", now: 0 });
+    expect(s).toMatchObject({ status: "gap", currentIndex: 2, countdown: 10 });
+    s = run(s, { type: "TICK", now: 10_000 });
+    expect(s).toMatchObject({ status: "loading", currentIndex: 0, countdown: 0 });
+  });
+
+  it("hết bài cuối + bỏ qua nghỉ → bài đầu", () => {
+    const s = run(playing(2), { type: "TRACK_ENDED", now: 0 }, { type: "SKIP_GAP" });
+    expect(s).toMatchObject({ status: "loading", currentIndex: 0 });
+  });
+
+  it("gapSeconds = 0: hết bài cuối phát ngay bài đầu", () => {
+    const s = run(playing(2, 3, 0), { type: "TRACK_ENDED", now: 0 });
+    expect(s).toMatchObject({ status: "loading", currentIndex: 0 });
+  });
+
+  it("danh sách 1 bài: phát lặp lại chính bài đó (loadId mới)", () => {
+    const start = playing(0, 1, 0);
+    const s = run(start, { type: "TRACK_ENDED", now: 0 });
+    expect(s).toMatchObject({ status: "loading", currentIndex: 0 });
+    expect(s.loadId).toBeGreaterThan(start.loadId);
   });
 
   it("TRACK_ENDED khi không phát bị bỏ qua", () => {

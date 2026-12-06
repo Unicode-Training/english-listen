@@ -90,11 +90,12 @@ function load(state: PlayerState, index: number): PlayerState {
   };
 }
 
-/** Sang bài kế tiếp, hoặc `ended` nếu đã là bài cuối. */
+/** Sang bài kế tiếp; hết danh sách thì quay lại bài đầu (phát lặp lại). */
 function advance(state: PlayerState): PlayerState {
-  const next = state.currentIndex + 1;
-  if (next < state.trackCount) return load(state, next);
-  return { ...state, ...clearGap, status: "ended", error: null };
+  if (state.trackCount <= 0) {
+    return { ...state, ...clearGap, status: "ended", error: null };
+  }
+  return load(state, (state.currentIndex + 1) % state.trackCount);
 }
 
 /** Bắt đầu đếm ngược (`gap` sau khi hết bài, `error` sau khi lỗi). */
@@ -168,7 +169,7 @@ export function playerReducer(
 
     case "TRACK_ENDED":
       if (state.status !== "playing") return state;
-      if (isLast(state)) return { ...state, ...clearGap, status: "ended" };
+      // Bài cuối cũng nghỉ như thường rồi quay lại bài đầu (xem `advance`).
       return startCountdown(state, "gap", action.now);
 
     case "TICK": {
@@ -212,8 +213,9 @@ export function playerReducer(
       };
 
     case "NEXT":
-      if (state.currentIndex + 1 >= state.trackCount) return state;
-      return load(state, state.currentIndex + 1);
+      if (state.trackCount === 0) return state;
+      // Đang ở bài cuối → quay về bài đầu.
+      return load(state, (state.currentIndex + 1) % state.trackCount);
 
     case "PREV":
       if (state.currentIndex < 0 || state.trackCount === 0) return state;

@@ -130,7 +130,8 @@ export default function PlayerControls({ player: p, trackCount }: Props) {
         {p.state === "gap" && (
           <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             <span>
-              Bài tiếp theo sau <b className="tabular-nums">{p.countdown}s</b>
+              {p.currentIndex >= trackCount - 1 ? "Hết danh sách, phát lại từ đầu sau" : "Bài tiếp theo sau"}{" "}
+              <b className="tabular-nums">{p.countdown}s</b>
             </span>
             <button type="button" onClick={p.skipGap} className="font-medium underline underline-offset-2">
               Bỏ qua nghỉ
@@ -202,7 +203,7 @@ export default function PlayerControls({ player: p, trackCount }: Props) {
             title="Bài sau (N)"
             className={iconBtn}
             onClick={p.next}
-            disabled={idle || p.currentIndex >= trackCount - 1}
+            disabled={idle || trackCount === 0}
           >
             <NextIcon className="size-5" />
           </button>
