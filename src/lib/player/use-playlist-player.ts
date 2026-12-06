@@ -41,9 +41,37 @@ export interface PlaylistPlayer {
 
 const TICK_MS = 200;
 
-/** WAV rỗng, phát đồng bộ trong thao tác người dùng để "mở khoá" audio (Safari/iOS). */
-const SILENT_WAV =
-  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+/**
+ * WAV im lặng 1 giây (8 kHz, 8-bit mono). Dùng để:
+ * - "mở khoá" audio trong thao tác người dùng (Safari/iOS);
+ * - phát lặp trong lúc nghỉ/đang tải bài kế tiếp, giữ audio session hoạt động.
+ *   iOS (nhất là PWA khi khoá màn hình) tắt audio session ngay khi element dừng;
+ *   khi đó `play()` bài sau vẫn resolve nhưng không có tiếng và timer bị treo.
+ */
+function createSilentWavUrl(): string {
+  const sampleRate = 8000;
+  const dataSize = sampleRate; // 1 giây
+  const buf = new ArrayBuffer(44 + dataSize);
+  const v = new DataView(buf);
+  const str = (o: number, t: string) => {
+    for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i));
+  };
+  str(0, "RIFF");
+  v.setUint32(4, 36 + dataSize, true);
+  str(8, "WAVE");
+  str(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate, true); // byte rate
+  v.setUint16(32, 1, true); // block align
+  v.setUint16(34, 8, true); // bits per sample
+  str(36, "data");
+  v.setUint32(40, dataSize, true);
+  new Uint8Array(buf, 44).fill(128); // 8-bit unsigned: 128 = im lặng
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
 
 function errorName(e: unknown): string | undefined {
   return e instanceof Error || e instanceof DOMException ? e.name : undefined;
@@ -97,6 +125,20 @@ export function usePlaylistPlayer(
   /** objectUrl của bài đang gán cho audio; sự kiện từ src khác bị bỏ qua. */
   const currentUrlRef = useRef<string | null>(null);
   const unlockedRef = useRef(false);
+  /** objectUrl của WAV im lặng (tạo khi mount). */
+  const silentUrlRef = useRef<string | null>(null);
+
+  /** Phát lặp đoạn im lặng (giữ audio session iOS) nếu chưa phát. */
+  const startSilence = useCallback(() => {
+    const audio = audioRef.current;
+    const silent = silentUrlRef.current;
+    if (!audio || !silent) return;
+    if (audio.src === silent && !audio.paused) return;
+    currentUrlRef.current = null;
+    audio.loop = true;
+    if (audio.src !== silent) audio.src = silent;
+    audio.play().catch(() => {});
+  }, []);
 
   const currentId = ids[state.currentIndex] ?? null;
 
@@ -110,14 +152,23 @@ export function usePlaylistPlayer(
     const audio = new Audio();
     audio.preload = "auto";
     audioRef.current = audio;
+    const silentUrl = createSilentWavUrl();
+    silentUrlRef.current = silentUrl;
     const own = () =>
       currentUrlRef.current !== null && audio.src === currentUrlRef.current;
 
     const onEnded = () => {
-      if (own()) dispatch({ type: "TRACK_ENDED", now: Date.now() });
+      if (!own()) return;
+      dispatch({ type: "TRACK_ENDED", now: Date.now() });
+      // Chuyển ngay sang im lặng ngay trong handler (không chờ render) để iOS
+      // không kịp tắt audio session khi đang khoá màn hình.
+      startSilence();
     };
     const onTimeUpdate = () => {
       if (own()) setCurrentTime(audio.currentTime);
+      // Khi khoá màn hình, setInterval có thể bị giãn; timeupdate của đoạn im lặng
+      // là nhịp dự phòng cho đồng hồ nghỉ.
+      else if (audio.src === silentUrl) dispatch({ type: "TICK", now: Date.now() });
     };
     const onDuration = () => {
       if (own()) setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
@@ -143,6 +194,7 @@ export function usePlaylistPlayer(
         message: "Không phát được file audio này.",
         now: Date.now(),
       });
+      startSilence();
     };
 
     audio.addEventListener("ended", onEnded);
@@ -165,9 +217,11 @@ export function usePlaylistPlayer(
       audio.removeAttribute("src");
       audio.load();
       if (audioRef.current === audio) audioRef.current = null;
+      if (silentUrlRef.current === silentUrl) silentUrlRef.current = null;
+      URL.revokeObjectURL(silentUrl);
       unlockedRef.current = false;
     };
-  }, []);
+  }, [startSilence]);
 
   // Một AudioCache cho mỗi danh sách bài; dọn sạch (abort + revoke) khi đổi/unmount.
   // Không giới hạn maxItems: cửa sổ giữ lại do `keepWindow` trong effect prefetch quyết định.
@@ -208,6 +262,7 @@ export function usePlaylistPlayer(
         setCurrentTime(0);
         setDuration(0);
         currentUrlRef.current = url;
+        audio.loop = false;
         audio.src = url;
         audio.play().then(
           () => {
@@ -254,6 +309,18 @@ export function usePlaylistPlayer(
     return () => clearInterval(timer);
   }, [counting]);
 
+  // Giữ đoạn im lặng chạy trong lúc nghỉ / chờ tải; dừng khi không còn cần.
+  // (Lúc `loading` effect tải sẽ tự thay src, nên không dừng ở đây.)
+  useEffect(() => {
+    const audio = audioRef.current;
+    const silent = silentUrlRef.current;
+    if (!audio || !silent) return;
+    if (counting) startSilence();
+    else if (state.status !== "loading" && audio.src === silent && !audio.paused) {
+      audio.pause();
+    }
+  }, [counting, state.status, startSilence]);
+
   // Đang phát: tải trước các bài kế tiếp và bỏ bài cũ khỏi bộ nhớ.
   useEffect(() => {
     if (state.status !== "playing") return;
@@ -272,12 +339,10 @@ export function usePlaylistPlayer(
 
   /** Gọi trong thao tác người dùng để trình duyệt cho phép phát các lần sau. */
   const unlock = useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio || unlockedRef.current) return;
+    if (!audioRef.current || unlockedRef.current) return;
     unlockedRef.current = true;
-    audio.src = SILENT_WAV;
-    audio.play().catch(() => {});
-  }, []);
+    startSilence();
+  }, [startSilence]);
 
   const play = useCallback(
     (index: number) => {
@@ -299,12 +364,14 @@ export function usePlaylistPlayer(
     dispatch({ type: "RESUME", now: Date.now() });
     if (s.pausedFrom !== "playing") {
       unlock();
+      // Trong thao tác người dùng: bật lại im lặng ngay cho khoảng nghỉ còn lại.
+      startSilence();
       return;
     }
     audioRef.current?.play().catch((e: unknown) => {
       if (errorName(e) !== "AbortError") dispatch({ type: "PAUSE", now: Date.now() });
     });
-  }, [unlock]);
+  }, [unlock, startSilence]);
 
   const next = useCallback(() => {
     unlock();

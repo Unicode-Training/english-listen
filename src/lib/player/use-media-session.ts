@@ -13,7 +13,9 @@ export function useMediaSession(player: PlaylistPlayer, trackCount: number): voi
   const supported = typeof navigator !== "undefined" && "mediaSession" in navigator;
   const title = player.currentTrack?.name ?? null;
   const idle = player.state === "idle";
-  const playing = player.state === "playing";
+  // Trong lúc nghỉ/đang tải vẫn đang phát đoạn im lặng → báo "playing" cho màn hình khoá.
+  const playing =
+    player.state === "playing" || player.state === "gap" || player.state === "loading";
 
   useEffect(() => {
     if (!supported) return;
@@ -53,7 +55,8 @@ export function useMediaSession(player: PlaylistPlayer, trackCount: number): voi
       else if (p.state === "paused") p.resume();
     });
     set("pause", () => {
-      if (ref.current.state === "playing") ref.current.pause();
+      const s = ref.current.state;
+      if (s === "playing" || s === "gap") ref.current.pause();
     });
     set("previoustrack", () => ref.current.prev());
     set("nexttrack", () => ref.current.next());
