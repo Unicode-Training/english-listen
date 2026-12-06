@@ -4,14 +4,18 @@
 #
 #   ./deploy.sh                  # pull code, npm install, build, tạo service (lần đầu) hoặc restart
 #   ./deploy.sh --no-pull        # bỏ qua git pull
-#   ./deploy.sh --reinstall-service   # ghi đè lại file unit systemd (khi đổi port, user, node...)
+#   ./deploy.sh --reinstall-service   # luôn ghi lại file unit (bình thường script tự ghi khi cấu hình đổi)
 #
 # Cấu hình qua biến môi trường (đều có mặc định):
 #   SERVICE_NAME  tên service systemd           (mặc định: english-listen)
-#   PORT          cổng next start lắng nghe     (mặc định: 3000)
-#   HOST          địa chỉ bind                  (mặc định: 0.0.0.0)
+#   PORT          cổng next start lắng nghe     (mặc định: đọc từ .env*, nếu không có: 3000)
+#   HOST          địa chỉ bind                  (mặc định: đọc từ .env*, nếu không có: 0.0.0.0)
 #   RUN_USER      user chạy service             (mặc định: user đang chạy script)
 #   NODE_BIN      đường dẫn node tuyệt đối      (mặc định: `command -v node`)
+#
+# Đổi cổng: thêm PORT=4000 vào .env rồi chạy lại ./deploy.sh — script tự cập nhật
+# file unit và restart. Thứ tự ưu tiên: biến môi trường khi chạy script >
+# .env.production.local > .env.local > .env.production > .env > mặc định.
 #
 # Chạy script bằng user deploy thường (KHÔNG chạy bằng root/sudo); script tự gọi
 # sudo cho các lệnh systemctl và khi ghi file unit.
@@ -20,8 +24,6 @@ set -Eeuo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SERVICE_NAME="${SERVICE_NAME:-english-listen}"
-PORT="${PORT:-3000}"
-HOST="${HOST:-0.0.0.0}"
 RUN_USER="${RUN_USER:-$(id -un)}"
 UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 
@@ -35,7 +37,7 @@ die()  { printf '\033[1;31m[lỗi]\033[0m %s\n' "$*" >&2; exit 1; }
 trap 'die "Deploy thất bại ở dòng $LINENO: $BASH_COMMAND"' ERR
 
 usage() {
-  sed -n '3,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -66,11 +68,56 @@ else
   SUDO=(sudo)
 fi
 
-[[ "$PORT" =~ ^[0-9]+$ ]] || die "PORT không hợp lệ: $PORT"
-
 cd "$APP_DIR"
+
+# Đọc giá trị NAME từ các file .env theo đúng thứ tự ưu tiên của Next (production).
+# In ra "giá_trị<TAB>tên_file" của file đầu tiên có biến, không in gì nếu không có.
+# `next start` chỉ nạp .env SAU khi đã chọn cổng, nên PORT/HOST phải được truyền
+# vào unit systemd từ đây thì mới có tác dụng.
+read_dotenv() {
+  local name="$1" f line val
+  for f in .env.production.local .env.local .env.production .env; do
+    [[ -f "$f" ]] || continue
+    line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${name}[[:space:]]*=" "$f" | tail -n 1 || true)"
+    [[ -n "$line" ]] || continue
+    val="${line#*=}"
+    val="${val%$'\r'}"
+    if [[ "$val" =~ ^[[:space:]]*\"([^\"]*)\" ]] || [[ "$val" =~ ^[[:space:]]*\'([^\']*)\' ]]; then
+      val="${BASH_REMATCH[1]}"
+    else
+      val="${val%%#*}"                      # bỏ comment cuối dòng
+      val="${val#"${val%%[![:space:]]*}"}"  # trim trái
+      val="${val%"${val##*[![:space:]]}"}"  # trim phải
+    fi
+    printf '%s\t%s\n' "$val" "$f"
+    return 0
+  done
+}
+
+resolve_setting() {  # resolve_setting NAME DEFAULT -> đặt biến NAME và NAME_SOURCE
+  local name="$1" def="$2" found
+  if [[ -n "${!name:-}" ]]; then
+    printf -v "${name}_SOURCE" '%s' "biến môi trường"
+    return
+  fi
+  found="$(read_dotenv "$name")"
+  if [[ -n "$found" && -n "${found%%$'\t'*}" ]]; then
+    printf -v "$name" '%s' "${found%%$'\t'*}"
+    printf -v "${name}_SOURCE" '%s' "${found#*$'\t'}"
+  else
+    printf -v "$name" '%s' "$def"
+    printf -v "${name}_SOURCE" '%s' "mặc định"
+  fi
+}
+
+resolve_setting PORT 3000
+resolve_setting HOST 0.0.0.0
+[[ "$PORT" =~ ^[0-9]+$ ]] && (( PORT >= 1 && PORT <= 65535 )) || die "PORT không hợp lệ: $PORT (nguồn: $PORT_SOURCE)"
+[[ "$HOST" =~ ^[A-Za-z0-9.:_-]+$ ]] || die "HOST không hợp lệ: $HOST (nguồn: $HOST_SOURCE)"
+
 log "Thư mục app: $APP_DIR"
 log "Node: $NODE_BIN ($("$NODE_BIN" -v)), npm $(npm -v)"
+log "PORT=$PORT ($PORT_SOURCE), HOST=$HOST ($HOST_SOURCE)"
 
 if [[ ! -f .env && ! -f .env.local && ! -f .env.production && ! -f .env.production.local ]]; then
   warn "Chưa có file .env — tạo từ .env.example và điền GOOGLE_DRIVE_API_KEY, nếu không app sẽ không đọc được Drive."
@@ -98,11 +145,8 @@ NODE_ENV=production npm run build
 
 # --- Systemd -----------------------------------------------------------------
 
-write_unit() {
-  log "Ghi file unit $UNIT_FILE"
-  local tmp
-  tmp="$(mktemp)"
-  cat >"$tmp" <<EOF
+render_unit() {
+  cat <<EOF
 [Unit]
 Description=English Listen (Next.js)
 After=network-online.target
@@ -125,6 +169,13 @@ SyslogIdentifier=${SERVICE_NAME}
 [Install]
 WantedBy=multi-user.target
 EOF
+}
+
+write_unit() {
+  log "Ghi file unit $UNIT_FILE"
+  local tmp
+  tmp="$(mktemp)"
+  render_unit >"$tmp"
   "${SUDO[@]}" install -m 0644 "$tmp" "$UNIT_FILE"
   rm -f "$tmp"
   "${SUDO[@]}" systemctl daemon-reload
@@ -135,7 +186,9 @@ if [[ ! -f "$UNIT_FILE" ]]; then
   write_unit
   "${SUDO[@]}" systemctl enable --now "$SERVICE_NAME"
 else
-  if [[ $REINSTALL_SERVICE -eq 1 ]]; then
+  # Unit cũ khác cấu hình hiện tại (đổi PORT/HOST trong .env, đổi node...) -> ghi lại.
+  if [[ $REINSTALL_SERVICE -eq 1 ]] || ! render_unit | cmp -s - "$UNIT_FILE"; then
+    [[ $REINSTALL_SERVICE -eq 1 ]] || log "Cấu hình service thay đổi, cập nhật file unit"
     write_unit
     "${SUDO[@]}" systemctl enable "$SERVICE_NAME"
   fi
