@@ -57,7 +57,7 @@ export default function ListenApp() {
             <button
               type="button"
               onClick={() => player.play(resumeIndex)}
-              className="w-full rounded-lg border border-blue-600 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
+              className="w-full rounded-lg border border-blue-600 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 dark:border-blue-500 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20"
             >
               ▶ Nghe tiếp bài {resumeIndex + 1}: {tracks[resumeIndex].name}
             </button>

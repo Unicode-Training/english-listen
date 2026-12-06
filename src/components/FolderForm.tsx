@@ -78,7 +78,7 @@ export default function FolderForm({ onLoaded }: Props) {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://drive.google.com/drive/folders/..."
-          className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200"
+          className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:ring-blue-900"
         />
         <button
           type="submit"
